@@ -24,7 +24,7 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'pipinsupriyadi73@guru.sd.belajar.id';
+      return isVerified() && request.auth.token.email == 'henyat1701@gmail.com';
     }
     function userDocPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
