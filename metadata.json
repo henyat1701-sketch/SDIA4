@@ -1,0 +1,6 @@
+{
+  "name": "UjianKu Sekolah - CBT Ujian Online",
+  "description": "Aplikasi web Ujian Online Sekolah (CBT) modern dengan 5 jenis soal (PG, PGK, Benar/Salah, Isian Singkat, Essay), manajemen bank soal, monitoring langsung, koreksi essay, dan rekap nilai berbasis Firebase, GitHub, dan Cloudflare.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

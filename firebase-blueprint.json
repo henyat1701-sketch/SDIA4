@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "SchoolConfig": {
+      "title": "SchoolConfig",
+      "description": "Identitas dan pengaturan umum sekolah untuk CBT",
+      "type": "object",
+      "properties": {
+        "namaSekolah": { "type": "string", "maxLength": 120 },
+        "npsn": { "type": "string", "maxLength": 32 },
+        "jenjang": { "type": "string", "enum": ["SD", "SMP", "SMA", "SMK"] },
+        "tahunAjaran": { "type": "string", "maxLength": 32 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "alamat": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaSekolah", "jenjang", "tahunAjaran", "semester", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna sekolah dengan kontrol peran RBAC (admin, guru, siswa)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "guru", "siswa"] },
+        "nomorInduk": { "type": "string", "maxLength": 40 },
+        "kelasId": { "type": "string", "maxLength": 128 },
+        "aktif": { "type": "boolean" },
+        "deviceLock": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nama", "email", "role", "aktif", "createdAt", "updatedAt"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Data kelas atau rombongan belajar sekolah",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "maxLength": 80 },
+        "tingkat": { "type": "string", "maxLength": 20 },
+        "waliKelas": { "type": "string", "maxLength": 120 },
+        "tahunAjaran": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nama", "tingkat", "tahunAjaran", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Data mata pelajaran sekolah",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "maxLength": 100 },
+        "kode": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nama", "kode", "createdAt", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Bank soal tanpa kunci jawaban agar aman dari kebocoran",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "kelasTingkat": { "type": "string", "maxLength": 30 },
+        "kesulitan": { "type": "string", "enum": ["mudah", "sedang", "sulit"] },
+        "tipe": { "type": "string", "enum": ["PG", "PGK", "BS", "ISIAN", "ESSAY"] },
+        "teks": { "type": "string", "maxLength": 4000 },
+        "gambarUrl": { "type": "string", "maxLength": 1000 },
+        "opsi": { "type": "array" },
+        "pernyataan": { "type": "array" },
+        "bsMode": { "type": "string", "enum": ["tunggal", "tabel"] },
+        "pgkMode": { "type": "string", "enum": ["all_or_nothing", "parsial"] },
+        "bsPenilaian": { "type": "string", "enum": ["semua_benar", "per_pernyataan"] },
+        "isianCaseSensitive": { "type": "boolean" },
+        "isianAbaikanTandaBaca": { "type": "boolean" },
+        "bobotNilai": { "type": "number" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "subjectId", "kelasTingkat", "kesulitan", "tipe", "teks", "bobotNilai", "authorId", "createdAt", "updatedAt"]
+    },
+    "QuestionKey": {
+      "title": "QuestionKey",
+      "description": "Kunci jawaban, variasi jawaban isian singkat, rubrik essay, dan pembahasan. Hanya dapat dibaca guru/admin.",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tipe": { "type": "string", "enum": ["PG", "PGK", "BS", "ISIAN", "ESSAY"] },
+        "kunciPg": { "type": "string", "maxLength": 20 },
+        "kunciPgk": { "type": "array" },
+        "kunciBsTunggal": { "type": "boolean" },
+        "kunciBsTabel": { "type": "object" },
+        "kunciIsian": { "type": "array" },
+        "rubrikEssay": { "type": "string", "maxLength": 3000 },
+        "pembahasan": { "type": "string", "maxLength": 3000 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionId", "tipe", "authorId", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Paket ujian CBT beserta jadwal, aturan acak, dan anti-curang",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "judul": { "type": "string", "maxLength": 160 },
+        "deskripsi": { "type": "string", "maxLength": 500 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "kelasIds": { "type": "array" },
+        "questionIds": { "type": "array" },
+        "durasiMenit": { "type": "number" },
+        "mulaiAt": { "type": "string", "maxLength": 64 },
+        "selesaiAt": { "type": "string", "maxLength": 64 },
+        "kkm": { "type": "number" },
+        "tokenHash": { "type": "string", "maxLength": 128 },
+        "acakSoal": { "type": "boolean" },
+        "acakOpsi": { "type": "boolean" },
+        "tampilkanNilai": { "type": "boolean" },
+        "tampilkanPembahasan": { "type": "boolean" },
+        "wajibFullscreen": { "type": "boolean" },
+        "maksPelanggaran": { "type": "number" },
+        "aksiPelanggaran": { "type": "string", "enum": ["peringatan", "auto_submit"] },
+        "status": { "type": "string", "enum": ["draft", "aktif", "selesai"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "judul", "subjectId", "kelasIds", "questionIds", "durasiMenit", "mulaiAt", "selesaiAt", "kkm", "tokenHash", "status", "authorId", "createdAt", "updatedAt"]
+    },
+    "ExamSecret": {
+      "title": "ExamSecret",
+      "description": "Token plaintext paket ujian yang hanya dapat dilihat oleh guru dan admin",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "token": { "type": "string", "maxLength": 24 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "token", "authorId", "updatedAt"]
+    },
+    "ExamItem": {
+      "title": "ExamItem",
+      "description": "Salinan butir soal ujian tanpa kunci jawaban untuk peserta ujian",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "tipe": { "type": "string", "enum": ["PG", "PGK", "BS", "ISIAN", "ESSAY"] },
+        "teks": { "type": "string", "maxLength": 4000 },
+        "gambarUrl": { "type": "string", "maxLength": 1000 },
+        "opsi": { "type": "array" },
+        "pernyataan": { "type": "array" },
+        "bsMode": { "type": "string", "enum": ["tunggal", "tabel"] },
+        "bobotNilai": { "type": "number" },
+        "urutan": { "type": "number" }
+      },
+      "required": ["id", "subjectId", "tipe", "teks", "bobotNilai", "urutan"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Sesi pengerjaan ujian siswa, jawaban tersimpan, log pelanggaran, skor otomatis dan essay",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "namaSiswa": { "type": "string", "maxLength": 120 },
+        "nomorInduk": { "type": "string", "maxLength": 40 },
+        "kelasId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "grading", "graded"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAtMs": { "type": "number" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "questionOrder": { "type": "array" },
+        "optionOrderMap": { "type": "object" },
+        "answers": { "type": "object" },
+        "doubtful": { "type": "array" },
+        "violations": { "type": "number" },
+        "violationLogs": { "type": "array" },
+        "autoScore": { "type": "number" },
+        "manualScores": { "type": "object" },
+        "essayScore": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "hasEssay": { "type": "boolean" },
+        "gradedBy": { "type": "string", "maxLength": 128 },
+        "gradedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "examId", "uid", "namaSiswa", "kelasId", "subjectId", "status", "startedAt", "expiresAtMs", "questionOrder", "answers", "doubtful", "violations", "maxScore", "hasEssay", "updatedAt"]
+    },
+    "RosterEntry": {
+      "title": "RosterEntry",
+      "description": "Daftar referensi guru/siswa yang diimpor admin (manual/CSV)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "guru", "siswa"] },
+        "nomorInduk": { "type": "string", "maxLength": 40 },
+        "kelasId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nama", "email", "role", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/schools/config": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "Konfigurasi profil sekolah"
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna sekolah dengan RBAC"
+    },
+    "/roster/{rosterId}": {
+      "schema": { "$ref": "#/entities/RosterEntry" },
+      "description": "Daftar referensi email guru/siswa dari admin"
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Data kelas/rombel"
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Data mata pelajaran"
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Bank soal (tanpa kunci jawaban)"
+    },
+    "/questionKeys/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionKey" },
+      "description": "Kunci jawaban dan rubrik essay rahasia"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Paket ujian CBT"
+    },
+    "/examSecrets/{examId}": {
+      "schema": { "$ref": "#/entities/ExamSecret" },
+      "description": "Token plaintext paket ujian khusus guru/admin"
+    },
+    "/exams/{examId}/items/{questionId}": {
+      "schema": { "$ref": "#/entities/ExamItem" },
+      "description": "Salinan butir soal ujian aman untuk siswa"
+    },
+    "/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Sesi dan hasil pengerjaan ujian siswa"
+    }
+  }
+}

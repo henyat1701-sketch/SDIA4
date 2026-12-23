@@ -1,0 +1,20 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Gambar soal & opsi hanya dapat diunggah oleh pengguna terautentikasi terverifikasi (<= 2MB, format gambar)
+    match /questions/{questionId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(png|jpeg|jpg|webp|gif)');
+      allow delete: if request.auth != null &&
+        request.auth.token.email_verified == true;
+    }
+  }
+}

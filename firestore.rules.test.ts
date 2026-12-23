@@ -1,0 +1,112 @@
+/**
+ * Security Rules Specification Tests ("Dirty Dozen")
+ * Jalankan secara lokal menggunakan Firebase Emulator Suite:
+ *   npm install -D @firebase/rules-unit-testing vitest
+ *   firebase emulators:exec --only firestore "npx vitest run firestore.rules.test.ts"
+ */
+
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    id: 1,
+    name: 'Role Escalation Create',
+    path: 'users/siswa-1',
+    operation: 'create',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    payload: { uid: 'siswa-1', nama: 'Budi', email: 'siswa1@sekolah.sch.id', role: 'admin', aktif: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Role Escalation Update',
+    path: 'users/siswa-1',
+    operation: 'update',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    payload: { role: 'guru' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Answer Key Read Leak',
+    path: 'questionKeys/q-001',
+    operation: 'get',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Plaintext Token Read Leak',
+    path: 'examSecrets/ex-001',
+    operation: 'get',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Question Bank List Leak',
+    path: 'questions',
+    operation: 'list',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Cross-User Attempt Read',
+    path: 'examAttempts/ex-001_siswa-2',
+    operation: 'get',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Score Tampering',
+    path: 'examAttempts/ex-001_siswa-1',
+    operation: 'update',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    payload: { finalScore: 100, autoScore: 100 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Post-Submit Edit',
+    path: 'examAttempts/ex-001_siswa-1',
+    operation: 'update',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    existingStatus: 'submitted',
+    payload: { answers: { 'q-001': 'B' } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Shadow Field Injection',
+    path: 'users/siswa-1',
+    operation: 'create',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    payload: { uid: 'siswa-1', nama: 'Budi', email: 'siswa1@sekolah.sch.id', role: 'siswa', aktif: true, isVerified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'ID Poisoning',
+    path: 'classes/' + 'x'.repeat(250),
+    operation: 'create',
+    auth: { uid: 'admin-1', email: 'pipinsupriyadi73@guru.sd.belajar.id', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Client Timestamp Forgery',
+    path: 'examAttempts/ex-001_siswa-1',
+    operation: 'create',
+    auth: { uid: 'siswa-1', email: 'siswa1@sekolah.sch.id', email_verified: true },
+    payload: { startedAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Unverified Admin Spoofing',
+    path: 'classes/vii-a',
+    operation: 'create',
+    auth: { uid: 'attacker', email: 'pipinsupriyadi73@guru.sd.belajar.id', email_verified: false },
+    expected: 'PERMISSION_DENIED',
+  },
+];

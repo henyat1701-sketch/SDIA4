@@ -1,0 +1,445 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Helpers
+    // ------------------------------------------------------------------
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidAttemptId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'pipinsupriyadi73@guru.sd.belajar.id';
+    }
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function userExists() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+    function currentUserRole() {
+      return userExists() ? get(userDocPath(request.auth.uid)).data.role : '';
+    }
+    function isAdmin() {
+      return isBootstrapAdmin() || (isVerified() && currentUserRole() == 'admin');
+    }
+    function isGuru() {
+      return isVerified() && currentUserRole() == 'guru';
+    }
+    function isStaff() {
+      return isAdmin() || isGuru();
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function optString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function optBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+    function optList(data, field, maxSize) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxSize);
+    }
+    function optMap(data, field, maxSize) {
+      return !(field in data) || (data[field] is map && data[field].size() <= maxSize);
+    }
+    function examData(examId) {
+      return get(/databases/$(database)/documents/exams/$(examId)).data;
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidSchoolConfig(data) {
+      return data.keys().hasAll(['namaSekolah', 'jenjang', 'tahunAjaran', 'semester', 'updatedAt']) &&
+        data.keys().hasOnly(['namaSekolah', 'npsn', 'jenjang', 'tahunAjaran', 'semester', 'alamat', 'updatedAt']) &&
+        data.namaSekolah is string && data.namaSekolah.size() >= 2 && data.namaSekolah.size() <= 120 &&
+        optString(data, 'npsn', 32) &&
+        data.jenjang in ['SD', 'SMP', 'SMA', 'SMK'] &&
+        data.tahunAjaran is string && data.tahunAjaran.size() >= 4 && data.tahunAjaran.size() <= 32 &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        optString(data, 'alamat', 240) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data, docUid) {
+      return data.keys().hasAll(['uid', 'nama', 'email', 'role', 'aktif', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nama', 'email', 'role', 'nomorInduk', 'kelasId', 'aktif', 'deviceLock', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == docUid && isValidId(data.uid) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'guru', 'siswa'] &&
+        optString(data, 'nomorInduk', 40) &&
+        optString(data, 'kelasId', 128) &&
+        data.aktif is bool &&
+        optString(data, 'deviceLock', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoster(data, docId) {
+      return data.keys().hasAll(['id', 'nama', 'email', 'role', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nama', 'email', 'role', 'nomorInduk', 'kelasId', 'updatedAt']) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'guru', 'siswa'] &&
+        optString(data, 'nomorInduk', 40) &&
+        optString(data, 'kelasId', 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClass(data, docId) {
+      return data.keys().hasAll(['id', 'nama', 'tingkat', 'tahunAjaran', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nama', 'tingkat', 'waliKelas', 'tahunAjaran', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 80 &&
+        data.tingkat is string && data.tingkat.size() >= 1 && data.tingkat.size() <= 20 &&
+        optString(data, 'waliKelas', 120) &&
+        data.tahunAjaran is string && data.tahunAjaran.size() >= 4 && data.tahunAjaran.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubject(data, docId) {
+      return data.keys().hasAll(['id', 'nama', 'kode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nama', 'kode', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100 &&
+        data.kode is string && data.kode.size() >= 1 && data.kode.size() <= 24 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data, docId) {
+      return data.keys().hasAll(['id', 'subjectId', 'kelasTingkat', 'kesulitan', 'tipe', 'teks', 'bobotNilai', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'subjectId', 'kelasTingkat', 'kesulitan', 'tipe', 'teks', 'gambarUrl',
+          'opsi', 'pernyataan', 'bsMode', 'pgkMode', 'bsPenilaian',
+          'isianCaseSensitive', 'isianAbaikanTandaBaca', 'bobotNilai',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.subjectId is string && data.subjectId.size() <= 128 &&
+        data.kelasTingkat is string && data.kelasTingkat.size() >= 1 && data.kelasTingkat.size() <= 30 &&
+        data.kesulitan in ['mudah', 'sedang', 'sulit'] &&
+        data.tipe in ['PG', 'PGK', 'BS', 'ISIAN', 'ESSAY'] &&
+        data.teks is string && data.teks.size() >= 1 && data.teks.size() <= 4000 &&
+        optString(data, 'gambarUrl', 1000) &&
+        optList(data, 'opsi', 6) &&
+        optList(data, 'pernyataan', 12) &&
+        (!('bsMode' in data) || data.bsMode in ['tunggal', 'tabel']) &&
+        (!('pgkMode' in data) || data.pgkMode in ['all_or_nothing', 'parsial']) &&
+        (!('bsPenilaian' in data) || data.bsPenilaian in ['semua_benar', 'per_pernyataan']) &&
+        optBool(data, 'isianCaseSensitive') &&
+        optBool(data, 'isianAbaikanTandaBaca') &&
+        data.bobotNilai is number && data.bobotNilai > 0 && data.bobotNilai <= 100 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionKey(data, docId) {
+      return data.keys().hasAll(['questionId', 'tipe', 'authorId', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'questionId', 'tipe', 'kunciPg', 'kunciPgk', 'kunciBsTunggal',
+          'kunciBsTabel', 'kunciIsian', 'rubrikEssay', 'pembahasan',
+          'authorId', 'updatedAt'
+        ]) &&
+        data.questionId is string && data.questionId == docId && isValidId(data.questionId) &&
+        data.tipe in ['PG', 'PGK', 'BS', 'ISIAN', 'ESSAY'] &&
+        optString(data, 'kunciPg', 20) &&
+        optList(data, 'kunciPgk', 6) &&
+        optBool(data, 'kunciBsTunggal') &&
+        optMap(data, 'kunciBsTabel', 12) &&
+        optList(data, 'kunciIsian', 20) &&
+        optString(data, 'rubrikEssay', 3000) &&
+        optString(data, 'pembahasan', 3000) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data, docId) {
+      return data.keys().hasAll([
+          'id', 'judul', 'subjectId', 'kelasIds', 'questionIds',
+          'durasiMenit', 'mulaiAt', 'selesaiAt', 'kkm', 'tokenHash',
+          'status', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'judul', 'deskripsi', 'subjectId', 'kelasIds', 'questionIds',
+          'durasiMenit', 'mulaiAt', 'selesaiAt', 'kkm', 'tokenHash',
+          'acakSoal', 'acakOpsi', 'tampilkanNilai', 'tampilkanPembahasan',
+          'wajibFullscreen', 'maksPelanggaran', 'aksiPelanggaran',
+          'status', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.judul is string && data.judul.size() >= 2 && data.judul.size() <= 160 &&
+        optString(data, 'deskripsi', 500) &&
+        data.subjectId is string && data.subjectId.size() <= 128 &&
+        data.kelasIds is list && data.kelasIds.size() >= 1 && data.kelasIds.size() <= 30 && data.kelasIds[0] is string &&
+        data.questionIds is list && data.questionIds.size() <= 100 &&
+        (data.questionIds.size() == 0 || data.questionIds[0] is string) &&
+        data.durasiMenit is number && data.durasiMenit >= 1 && data.durasiMenit <= 360 &&
+        data.mulaiAt is string && data.mulaiAt.size() <= 64 &&
+        data.selesaiAt is string && data.selesaiAt.size() <= 64 &&
+        data.kkm is number && data.kkm >= 0 && data.kkm <= 100 &&
+        data.tokenHash is string && data.tokenHash.size() >= 4 && data.tokenHash.size() <= 128 &&
+        optBool(data, 'acakSoal') &&
+        optBool(data, 'acakOpsi') &&
+        optBool(data, 'tampilkanNilai') &&
+        optBool(data, 'tampilkanPembahasan') &&
+        optBool(data, 'wajibFullscreen') &&
+        (!('maksPelanggaran' in data) || (data.maksPelanggaran is number && data.maksPelanggaran >= 1 && data.maksPelanggaran <= 20)) &&
+        (!('aksiPelanggaran' in data) || data.aksiPelanggaran in ['peringatan', 'auto_submit']) &&
+        data.status in ['draft', 'aktif', 'selesai'] &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamSecret(data, docId) {
+      return data.keys().hasAll(['examId', 'token', 'authorId', 'updatedAt']) &&
+        data.keys().hasOnly(['examId', 'token', 'authorId', 'updatedAt']) &&
+        data.examId is string && data.examId == docId && isValidId(data.examId) &&
+        data.token is string && data.token.size() >= 4 && data.token.size() <= 24 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamItem(data, docId) {
+      return data.keys().hasAll(['id', 'subjectId', 'tipe', 'teks', 'bobotNilai', 'urutan']) &&
+        data.keys().hasOnly([
+          'id', 'subjectId', 'tipe', 'teks', 'gambarUrl',
+          'opsi', 'pernyataan', 'bsMode', 'bobotNilai', 'urutan'
+        ]) &&
+        data.id is string && data.id == docId && isValidId(data.id) &&
+        data.subjectId is string && data.subjectId.size() <= 128 &&
+        data.tipe in ['PG', 'PGK', 'BS', 'ISIAN', 'ESSAY'] &&
+        data.teks is string && data.teks.size() >= 1 && data.teks.size() <= 4000 &&
+        optString(data, 'gambarUrl', 1000) &&
+        optList(data, 'opsi', 6) &&
+        optList(data, 'pernyataan', 12) &&
+        (!('bsMode' in data) || data.bsMode in ['tunggal', 'tabel']) &&
+        data.bobotNilai is number && data.bobotNilai > 0 && data.bobotNilai <= 100 &&
+        data.urutan is number && data.urutan >= 0 && data.urutan <= 200;
+    }
+
+    function isValidAttempt(data, docId) {
+      return data.keys().hasAll([
+          'id', 'examId', 'uid', 'namaSiswa', 'kelasId', 'subjectId',
+          'status', 'startedAt', 'expiresAtMs', 'questionOrder',
+          'answers', 'doubtful', 'violations', 'maxScore', 'hasEssay', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'examId', 'uid', 'namaSiswa', 'nomorInduk', 'kelasId', 'subjectId',
+          'status', 'startedAt', 'expiresAtMs', 'submittedAt',
+          'questionOrder', 'optionOrderMap', 'answers', 'doubtful',
+          'violations', 'violationLogs', 'autoScore', 'manualScores',
+          'essayScore', 'finalScore', 'maxScore', 'hasEssay',
+          'gradedBy', 'gradedAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == docId && isValidAttemptId(data.id) &&
+        data.examId is string && isValidId(data.examId) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.namaSiswa is string && data.namaSiswa.size() >= 1 && data.namaSiswa.size() <= 120 &&
+        optString(data, 'nomorInduk', 40) &&
+        data.kelasId is string && data.kelasId.size() <= 128 &&
+        data.subjectId is string && data.subjectId.size() <= 128 &&
+        data.status in ['in_progress', 'submitted', 'grading', 'graded'] &&
+        data.startedAt is timestamp &&
+        data.expiresAtMs is number &&
+        (!('submittedAt' in data) || data.submittedAt is timestamp) &&
+        data.questionOrder is list && data.questionOrder.size() <= 100 &&
+        (data.questionOrder.size() == 0 || data.questionOrder[0] is string) &&
+        optMap(data, 'optionOrderMap', 100) &&
+        data.answers is map && data.answers.size() <= 100 &&
+        data.doubtful is list && data.doubtful.size() <= 100 &&
+        (data.doubtful.size() == 0 || data.doubtful[0] is string) &&
+        data.violations is number && data.violations >= 0 && data.violations <= 100 &&
+        optList(data, 'violationLogs', 50) &&
+        (!('autoScore' in data) || (data.autoScore is number && data.autoScore >= 0 && data.autoScore <= 10000)) &&
+        optMap(data, 'manualScores', 100) &&
+        (!('essayScore' in data) || (data.essayScore is number && data.essayScore >= 0 && data.essayScore <= 10000)) &&
+        (!('finalScore' in data) || (data.finalScore is number && data.finalScore >= 0 && data.finalScore <= 1000)) &&
+        data.maxScore is number && data.maxScore >= 0 && data.maxScore <= 10000 &&
+        data.hasEssay is bool &&
+        optString(data, 'gradedBy', 128) &&
+        (!('gradedAt' in data) || data.gradedAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /schools/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow create: if isAdmin() && isValidId(docId) && isValidSchoolConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && isValidSchoolConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isStaff());
+      allow list: if isStaff();
+      allow create: if isVerified() && isValidId(uid) && isValidUser(incoming(), uid) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(uid) && incoming().email == request.auth.token.email && (
+            (isBootstrapAdmin() && incoming().role == 'admin' && incoming().aktif == true) ||
+            (!isBootstrapAdmin() && incoming().role == 'siswa' && incoming().aktif == true)
+          ))
+        );
+      allow update: if isVerified() && isValidId(uid) && isValidUser(incoming(), uid) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'nomorInduk', 'kelasId', 'deviceLock', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /roster/{rosterId} {
+      allow get: if isValidId(rosterId) && (isStaff() || (isVerified() && existing().email == request.auth.token.email));
+      allow list: if isStaff();
+      allow create, update: if isAdmin() && isValidId(rosterId) && isValidRoster(incoming(), rosterId) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(rosterId);
+    }
+
+    match /classes/{classId} {
+      allow get: if isSignedIn() && isValidId(classId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(classId) && isValidClass(incoming(), classId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(classId) && isValidClass(incoming(), classId) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(classId);
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isSignedIn() && isValidId(subjectId);
+      allow list: if isSignedIn();
+      allow create: if isStaff() && isValidId(subjectId) && isValidSubject(incoming(), subjectId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(subjectId) && isValidSubject(incoming(), subjectId) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(subjectId);
+    }
+
+    match /questions/{questionId} {
+      allow get: if isStaff() && isValidId(questionId);
+      allow list: if isStaff();
+      allow create: if isStaff() && isValidId(questionId) && isValidQuestion(incoming(), questionId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(questionId) && isValidQuestion(incoming(), questionId) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (isAdmin() || existing().authorId == request.auth.uid);
+      allow delete: if isStaff() && isValidId(questionId) && (isAdmin() || existing().authorId == request.auth.uid);
+    }
+
+    match /questionKeys/{questionId} {
+      allow get: if isStaff() && isValidId(questionId);
+      allow list: if isStaff();
+      allow create: if isStaff() && isValidId(questionId) && isValidQuestionKey(incoming(), questionId) &&
+        incoming().authorId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(questionId) && isValidQuestionKey(incoming(), questionId) &&
+        incoming().questionId == existing().questionId && incoming().updatedAt == request.time &&
+        (isAdmin() || existing().authorId == request.auth.uid);
+      allow delete: if isStaff() && isValidId(questionId) && (isAdmin() || existing().authorId == request.auth.uid);
+    }
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && (isStaff() || (isSignedIn() && existing().status in ['aktif', 'selesai']));
+      allow list: if isStaff() || (isSignedIn() && resource.data.status in ['aktif', 'selesai']);
+      allow create: if isStaff() && isValidId(examId) && isValidExam(incoming(), examId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(examId) && isValidExam(incoming(), examId) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (isAdmin() || existing().authorId == request.auth.uid);
+      allow delete: if isStaff() && isValidId(examId) && (isAdmin() || existing().authorId == request.auth.uid);
+
+      match /items/{questionId} {
+        allow get: if isValidId(examId) && isValidId(questionId) && (isStaff() || (isSignedIn() && examData(examId).status in ['aktif', 'selesai']));
+        allow list: if isValidId(examId) && (isStaff() || (isSignedIn() && examData(examId).status in ['aktif', 'selesai']));
+        allow create, update: if isStaff() && isValidId(examId) && isValidId(questionId) && isValidExamItem(incoming(), questionId);
+        allow delete: if isStaff() && isValidId(examId) && isValidId(questionId);
+      }
+    }
+
+    match /examSecrets/{examId} {
+      allow get: if isStaff() && isValidId(examId);
+      allow list: if isStaff();
+      allow create: if isStaff() && isValidId(examId) && isValidExamSecret(incoming(), examId) &&
+        incoming().authorId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(examId) && isValidExamSecret(incoming(), examId) &&
+        incoming().examId == existing().examId && incoming().updatedAt == request.time &&
+        (isAdmin() || existing().authorId == request.auth.uid);
+      allow delete: if isStaff() && isValidId(examId) && (isAdmin() || existing().authorId == request.auth.uid);
+    }
+
+    match /examAttempts/{attemptId} {
+      allow get: if isValidAttemptId(attemptId) && (isStaff() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isStaff() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified() && isValidAttemptId(attemptId) && isValidAttempt(incoming(), attemptId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().id == incoming().examId + '_' + incoming().uid &&
+        incoming().status == 'in_progress' &&
+        incoming().violations == 0 &&
+        !('autoScore' in incoming()) &&
+        !('manualScores' in incoming()) &&
+        !('essayScore' in incoming()) &&
+        !('finalScore' in incoming()) &&
+        !('gradedBy' in incoming()) &&
+        !('gradedAt' in incoming()) &&
+        incoming().startedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/exams/$(incoming().examId)) &&
+        examData(incoming().examId).status == 'aktif';
+      allow update: if isVerified() && isValidAttemptId(attemptId) && isValidAttempt(incoming(), attemptId) &&
+        incoming().id == existing().id &&
+        incoming().examId == existing().examId &&
+        incoming().uid == existing().uid &&
+        incoming().startedAt == existing().startedAt &&
+        incoming().updatedAt == request.time && (
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'autoScore', 'manualScores', 'essayScore', 'finalScore',
+            'status', 'gradedBy', 'gradedAt', 'submittedAt', 'updatedAt'
+          ])) ||
+          (isOwner(existing().uid) &&
+            existing().status == 'in_progress' &&
+            incoming().status in ['in_progress', 'submitted'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'answers', 'doubtful', 'violations', 'violationLogs', 'status', 'submittedAt', 'updatedAt'
+            ]) &&
+            incoming().violations >= existing().violations &&
+            (incoming().status != 'submitted' || incoming().submittedAt == request.time))
+        );
+      allow delete: if isAdmin() && isValidAttemptId(attemptId);
+    }
+
+    // Connection test document (read-only)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+  }
+}
